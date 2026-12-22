@@ -19,6 +19,14 @@ test('authenticates and forwards a receipt to Paperless', async t => {
   response=await fetch(url+'/auth/login',{method:'POST',headers:{'content-type':'application/json','x-receipt-upload':'1'},body:JSON.stringify({username:'user',password:'test-password'})}); assert.equal(response.status,200);
   const auth=response.headers.get('set-cookie').split(';')[0];
   response=await fetch(url,{headers:{cookie:auth}}); assert.equal(response.status,200); assert.match(await response.text(),/Capture your receipt/);
+  for(const name of ['app','crop','geometry','scanner','imaging','scan-worker']) {
+    const path=url+'/'+name+'.js';
+    assert.equal((await fetch(path)).status,401);
+    const script=await fetch(path,{headers:{cookie:auth}});
+    assert.equal(script.status,200);
+    assert.match(script.headers.get('content-type'),/^text\/javascript/);
+    await script.body.cancel();
+  }
   const form=new FormData(); form.set('document',new Blob(['receipt'],{type:'image/jpeg'}),'receipt.jpg'); form.set('title','Lunch');
   response=await fetch(url+'/upload',{method:'POST',headers:{cookie:auth},body:form}); assert.equal(response.status,403);
   response=await fetch(url+'/upload',{method:'POST',headers:{cookie:auth,'x-receipt-upload':'1'},body:form}); assert.equal(response.status,202); assert.equal((await response.json()).task,'task-123');

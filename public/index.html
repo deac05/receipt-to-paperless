@@ -1,3 +1,155 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#173c35"><link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/style.css"><title>Receipt to Paperless</title></head>
-<body><main><header><div class="brand"><img src="/icon.svg" alt=""><span>RECEIPT TO PAPERLESS</span></div><button id="logout" class="text-button" type="button" hidden>Sign out</button></header><section class="intro"><p class="eyebrow">A LITTLE LESS PAPERWORK</p><h1>Receipts, meet<br><em>their new home.</em></h1><p>Snap a receipt and send it straight to your Paperless inbox. The rest can wait.</p></section><section class="card"><div class="card-title"><span class="number">01</span><div><h2>Capture your receipt</h2><p>Take a clear photo or choose a file.</p></div></div><form id="form"><div class="capture-actions"><button type="button" id="camera-start" class="capture"><span class="camera">⌾</span><strong>Open live camera</strong><span>See and adjust the outline</span></button><label class="choose" for="photo">Take a photo or choose a file</label><input id="photo" name="document" type="file" accept="image/*,application/pdf" capture="environment"></div><p id="camera-message" role="status"></p><div id="preview" hidden><div class="scan-frame" id="scan-frame"><video id="video" playsinline muted hidden></video><img id="image" alt="Receipt ready to crop" hidden><svg id="overlay" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Receipt crop outline"><rect id="crop-rect" x="100" y="100" width="800" height="800"/><circle data-corner="tl" r="34"/><circle data-corner="tr" r="34"/><circle data-corner="bl" r="34"/><circle data-corner="br" r="34"/></svg></div><p id="filename"></p><p id="crop-status" role="status">Drag the green corners to fit your receipt.</p><div class="scan-actions"><button id="editor-done" type="button" class="small-button" hidden>Done</button><button id="editor-open" type="button" class="text-button" hidden>Adjust crop</button><button id="shutter" type="button" class="small-button" hidden>Take photo</button><button id="detect" type="button" class="text-button">Find edges again</button><button id="toggle-crop" type="button" class="text-button">Use original photo</button><button id="remove" type="button" class="text-button">Remove & choose another</button></div></div><fieldset class="tag-field"><legend class="field">PAPERLESS TAGS <span>OPTIONAL</span></legend><p id="tags-status" role="status">Loading tags…</p><div id="tags-list" class="tags-list"></div><button id="tags-refresh" type="button" class="text-button">Refresh tags</button></fieldset><label class="field" for="title">TITLE <span>OPTIONAL</span></label><input id="title" name="title" type="text" maxlength="128" placeholder="e.g. Coffee with the team"><button id="submit" class="submit" type="submit">Send to Paperless <span>↗</span></button><p id="status" role="status" aria-live="polite"></p></form></section><section class="settings card"><details id="settings"><summary>Paperless connection <span id="connection-label">Checking…</span></summary><p>Connect your Paperless-ngx server. This connection is shared by everyone using this installation.</p><form id="connection-form"><label class="field" for="paperless-url">PAPERLESS URL</label><input id="paperless-url" type="url" placeholder="https://paperless.example.com" required autocomplete="url"><label class="field" for="paperless-token">API TOKEN</label><input id="paperless-token" type="password" placeholder="Paste your Paperless API token" required autocomplete="off"><p class="hint">Find your API token in Paperless under My Profile.</p><button class="submit" id="connect" type="submit">Save connection <span>↗</span></button><p id="connection-status" role="status" aria-live="polite"></p></form></details></section><footer><span>MADE FOR THE LITTLE THINGS.</span><span>YOUR DOCUMENTS STAY YOURS ↗</span></footer></main><script src="/app.js" type="module"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#173c35">
+  <link rel="icon" href="/icon.svg">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/style.css">
+  <title>Receipt to Paperless</title>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand"><img src="/icon.svg" alt="">Receipt to Paperless</div>
+      <button id="settings-open" class="icon-button" aria-label="Paperless connection and settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.6 2.4 2.2 1.3 2.4-.6 2 3.5-1.8 1.8v2.2l1.8 1.8-2 3.5-2.4-.6-2.2 1.3L14 22h-4l-.6-2.4-2.2-1.3-2.4.6-2-3.5 1.8-1.8v-2.2L2.8 9.6l2-3.5 2.4.6 2.2-1.3z M15.4 12.5a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 0 1 6.8 0"/></svg></button>
+    </header>
+    <p id="status" role="status"></p>
+    <section id="start">
+      <h1>Capture your receipt</h1>
+      <p>Keep all four corners in view for auto-crop.</p>
+      <button id="camera-start">
+        <span class="illustration" aria-hidden="true">
+          <svg viewBox="0 0 320 240">
+            <defs>
+              <linearGradient id="paper" x2=".4" y2="1">
+                <stop stop-color="#ffffff"/><stop offset=".55" stop-color="#fcfaed"/><stop offset="1" stop-color="#dddccc"/>
+              </linearGradient>
+              <linearGradient id="beam" x2="0" y2="1">
+                <stop stop-color="#47ffc3" stop-opacity="0"/><stop offset="1" stop-color="#47ffc3" stop-opacity=".42"/>
+              </linearGradient>
+            </defs>
+            <g fill="none" stroke="#a1e8bb" stroke-width="3" stroke-linecap="round">
+              <path d="M68 54V37q0-10 10-10h17m130 0h17q10 0 10 10v17m0 132v17q0 10-10 10h-17m-130 0H78q-10 0-10-10v-17"/>
+            </g>
+            <g transform="rotate(-7 160 120)" class="paper">
+              <path fill="url(#paper)" d="M100 33h120v177l-6-5-6 5-6-5-6 5-6-5-6 5-6-5-6 5-6-5-6 5-6-5-6 5-6-5-6 5-6-5-6 5-6-5-6 5-6-5-6 5Z"/>
+              <g fill="none" stroke="#214a3d">
+                <path stroke-width="5" d="M134 52h52M114 150h26m39 0h27"/>
+                <path opacity=".55" stroke-width="3" d="M143 61h34M114 85h46m27 0h19m-92 11h34m32 0h26m-92 11h43m32 0h17m-92 11h36m30 0h26"/>
+                <path stroke-dasharray="3 3" d="M114 73h92m-92 61h92"/>
+                <path stroke-width="14" stroke-dasharray="1 2 3 1.5 1 1 4 2 2 2 1 3" d="M122 178h76"/>
+              </g>
+            </g>
+            <path fill="url(#beam)" d="M54 81h212v47H54z"/>
+            <path class="laser" stroke="#7effc1" stroke-width="2.5" stroke-linecap="round" d="M54 128h212"/>
+          </svg>
+        </span>
+        <span class="camera-label"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3m-1-4h20M8 8h8m-8 8h5"/></svg> Scan receipt</span>
+      </button>
+      <div class="alternatives">
+        <button id="native" class="secondary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm12 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></svg> Take photo</button>
+        <button id="choose" class="secondary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm-2 13 5-5 3 3 5-6 5 6M9 9a1 1 0 1 1-2 0 1 1 0 1 1 2 0"/></svg> Choose file</button>
+      </div>
+      <p class="hint">Photos and PDFs up to 19 MB</p>
+      <input id="photo" type="file" accept="image/*,application/pdf" hidden>
+      <input id="native-photo" type="file" accept="image/*" capture="environment" hidden>
+    </section>
+    <form id="form" hidden>
+      <div class="row">
+        <h1>Review receipt</h1>
+        <button id="remove" type="button" class="link">Remove</button>
+      </div>
+      <div id="preview">
+        <button id="inspect" type="button" aria-label="Enlarge receipt preview">
+          <img id="image" alt="Receipt ready to send">
+          <span class="zoom"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6M7 10h6m-3-3v6"/></svg></span>
+        </button>
+        <div id="document" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h9l5 5v15H5ZM14 2v6h5m-10 5h6m-6 4h4"/></svg><span id="filename"></span></div>
+        <div class="review-actions">
+          <button type="button" id="retake"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm12 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></svg> Retake</button>
+          <button type="button" id="editor-open"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v16h16M2 6h16v16"/></svg> Adjust crop</button>
+        </div>
+      </div>
+      <label class="field" for="title">Title <span>Optional</span></label>
+      <input id="title" name="title" type="text" maxlength="128" placeholder="e.g. Team lunch">
+      <button type="button" id="tags-open" class="secondary">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v7l10 10 8-8L11 3H4a1 1 0 0 0-1 1ZM8 8h.01"/></svg> <span id="selected-tags">Add Paperless tags</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+      </button>
+      <button id="submit" class="primary" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg> Send to Paperless</button>
+    </form>
+    <footer>
+      <button type="button" id="connection-button"><span id="dot"></span> <span id="connection-label">Checking Paperless…</span></button>
+      <button type="button" id="logout" hidden>Sign out</button>
+    </footer>
+  </main>
+
+  <dialog id="tags" class="sheet" aria-labelledby="tags-heading">
+    <div class="row"><h2 id="tags-heading">Paperless tags</h2>
+      <button id="tags-refresh" aria-label="Refresh tags" class="icon-button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2-5l2 2M20 3v6h-6"/></svg></button>
+    </div>
+    <input type="search" id="tag-search" placeholder="Search tags" aria-label="Search tags">
+    <p id="tags-status" role="status"></p>
+    <div id="tags-list"></div>
+    <button class="primary" id="tags-done">Done</button>
+  </dialog>
+
+  <dialog id="settings" class="sheet" aria-labelledby="settings-heading">
+    <div class="row">
+      <h2 id="settings-heading">Paperless connection</h2>
+      <button id="settings-close" aria-label="Close settings" class="icon-button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+    </div>
+    <p>Everyone using this installation shares the same Paperless-ngx connection.</p>
+    <form id="connection-form">
+      <label class="field" for="paperless-url">Paperless URL</label>
+      <input id="paperless-url" type="url" placeholder="https://paperless.example.com" required autocomplete="url">
+      <label class="field" for="paperless-token">API token</label>
+      <input id="paperless-token" type="password" placeholder="Paste your Paperless API token" required autocomplete="off">
+      <p class="hint">Find your API token under My Profile in Paperless.</p>
+      <button class="primary" id="connect" type="submit">Save connection</button>
+      <p id="connection-status" role="status"></p>
+    </form>
+  </dialog>
+  <dialog id="detail" class="fullscreen" aria-label="Receipt preview">
+    <div class="topbar"><button id="detail-close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg> Close</button><span id="resolution"></span></div>
+    <div id="paper-view"><img id="detail-image" alt="Receipt at upload resolution"></div>
+  </dialog>
+
+  <dialog id="editor" class="fullscreen" aria-labelledby="editor-title">
+    <div class="topbar">
+      <button id="editor-cancel">Cancel</button>
+      <h2 id="editor-title">Adjust crop</h2>
+      <button id="undo" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 6 6v3"/></svg> Undo</button>
+    </div>
+    <div id="viewport">
+      <div id="scan-frame">
+        <video id="video" playsinline muted hidden></video>
+        <canvas id="still" hidden></canvas>
+        <svg id="overlay" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+          <path id="shade" fill-rule="evenodd"/>
+          <polygon id="outline" vector-effect="non-scaling-stroke"/>
+        </svg>
+      </div>
+      <canvas id="loupe" width="256" height="256" hidden></canvas>
+    </div>
+    <div id="controls">
+      <p id="crop-status" role="status"></p>
+      <div class="tools">
+        <button id="detect"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v5m-2.5-2.5h5M19 17v4m-2-2h4"/></svg> Auto</button>
+        <button id="toggle-crop"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M8 9h8v6H8z"/></svg> Full photo</button>
+        <button id="rotate"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11V8a6 6 0 0 1 6-6h5m-3 0 3 3-3 3M9 12h12v9H9z"/></svg> Rotate</button>
+        <button id="fit" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6M7 10h6m-3-3v6"/></svg><span>Zoom in</span></button>
+        <button id="torch" aria-pressed="false" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-13h-7z"/></svg> Light</button>
+      </div>
+      <div id="live-actions">
+        <button id="camera-file" aria-label="Choose a file"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm-2 13 5-5 3 3 5-6 5 6M9 9a1 1 0 1 1-2 0 1 1 0 1 1 2 0"/></svg></button>
+        <button id="shutter" aria-label="Take photo"></button>
+      </div>
+      <button id="editor-done" class="primary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg> <span>Apply crop</span></button>
+    </div>
+  </dialog>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

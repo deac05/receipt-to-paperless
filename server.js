@@ -25,7 +25,18 @@ try {
   if (process.env.PAPERLESS_URL && process.env.PAPERLESS_TOKEN) connection = validateConnection(process.env.PAPERLESS_URL, process.env.PAPERLESS_TOKEN);
 }
 const maxBytes = 20 * 1024 * 1024;
-const files = {'/': ['index.html','text/html; charset=utf-8'], '/login': ['login.html','text/html; charset=utf-8'], '/login.js':['login.js','text/javascript; charset=utf-8'], '/app.js':['app.js','text/javascript; charset=utf-8'], '/crop.js':['crop.js','text/javascript; charset=utf-8'], '/style.css':['style.css','text/css; charset=utf-8'], '/icon.svg':['icon.svg','image/svg+xml'], '/icon-192.png':['icon-192.png','image/png'], '/icon-512.png':['icon-512.png','image/png'], '/manifest.webmanifest':['manifest.webmanifest','application/manifest+json']};
+const files = {
+  '/': ['index.html','text/html; charset=utf-8'],
+  '/login': ['login.html','text/html; charset=utf-8'],
+  '/style.css': ['style.css','text/css; charset=utf-8'],
+  '/icon.svg': ['icon.svg','image/svg+xml'],
+  '/icon-192.png': ['icon-192.png','image/png'],
+  '/icon-512.png': ['icon-512.png','image/png'],
+  '/manifest.webmanifest': ['manifest.webmanifest','application/manifest+json']
+};
+for (const name of ['login','app','crop','geometry','scanner','scan-worker','imaging']) {
+  files['/'+name+'.js'] = [name+'.js','text/javascript; charset=utf-8'];
+}
 const publicFiles=new Set(['/login','/login.js','/style.css','/icon.svg','/icon-192.png','/icon-512.png','/manifest.webmanifest']);
 const sessions=new Map(), sessionLifetime=24*60*60*1000;
 function sessionId(req) {return (req.headers.cookie || '').split(';').map(s=>s.trim()).find(s=>s.startsWith('receipt_session='))?.slice('receipt_session='.length);}
