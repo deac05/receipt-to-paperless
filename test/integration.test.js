@@ -19,6 +19,11 @@ test('authenticates and forwards a receipt to Paperless', async t => {
   response=await fetch(url+'/auth/login',{method:'POST',headers:{'content-type':'application/json','x-receipt-upload':'1'},body:JSON.stringify({username:'user',password:'test-password'})}); assert.equal(response.status,200);
   const auth=response.headers.get('set-cookie').split(';')[0];
   response=await fetch(url,{headers:{cookie:auth}}); assert.equal(response.status,200); assert.match(await response.text(),/Capture your receipt/);
+  const check=headers=>fetch(url+'/duplicates',{method:'POST',headers:{'content-type':'application/octet-stream',...headers},body:'not an image'});
+  assert.equal((await check({'x-receipt-upload':'1'})).status,401);
+  assert.equal((await check({cookie:auth})).status,403);
+  assert.equal((await check({cookie:auth,'x-receipt-upload':'1'})).status,415);
+  assert.equal(received,undefined);
   for(const name of ['app','crop','geometry','scanner','imaging','scan-worker']) {
     const path=url+'/'+name+'.js';
     assert.equal((await fetch(path)).status,401);

@@ -14,6 +14,7 @@ function message(text,good=false) {
 }
 
 function clearPreview() {
+  resetCheck();
   image.removeAttribute('src');
   if (url) URL.revokeObjectURL(url);
   receipt=url=null;
@@ -49,6 +50,7 @@ function reset() {
 
 function camera() {
   if (sending) return;
+  if (checking) resetCheck();
   message('');
   openCamera(review,message);
 }
@@ -67,7 +69,7 @@ for (const input of [$('photo'),$('native-photo')]) {
 }
 $('camera-start').addEventListener('click',camera);
 $('retake').addEventListener('click',camera);
-$('editor-open').addEventListener('click',()=>adjustPhoto(receipt,review));
+$('editor-open').addEventListener('click',()=>{if (checking) resetCheck(); adjustPhoto(receipt,review);});
 $('remove').addEventListener('click',reset);
 $('inspect').addEventListener('click',()=>{
   detailImage.src=url;
@@ -153,12 +155,15 @@ $('settings-open').addEventListener('click',openSettings);
 $('connection-button').addEventListener('click',openSettings);
 $('settings-close').addEventListener('click',()=>settings.close());
 function connection(data) {
+  resetCheck();
+  serverUrl=data.url;
   connected=data.connected;
   $('connection-label').textContent=connected?'Paperless connected':'Connect Paperless';
   $('dot').classList.toggle('connected',connected);
   $('paperless-url').value=data.url || '';
   if (connected) loadTags();
-  else if (!document.querySelector('dialog[open]')) openSettings();
+  else $('tags-status').textContent='Connect Paperless to load tags.';
+  if (!connected && !document.querySelector('dialog[open]')) openSettings();
 }
 fetch('/connection').then(async response=>{
   if (!response.ok) throw new Error();
@@ -191,8 +196,152 @@ $('connection-form').addEventListener('submit',async event=>{
   }
 });
 
+const checkButton=$('check'), panel=$('duplicate-check'), confirmSend=$('confirm-send');
+let checked,checking,serverUrl;
+
+function resetCheck() {
+  checking?.abort();
+  checking=null;
+  checked=null;
+  confirmSend.close();
+  panel.removeAttribute('data-state');
+  $('check-result').replaceChildren();
+  $('matches').replaceChildren();
+  checkButton.removeAttribute('aria-busy');
+  checkButton.querySelector('span').textContent='Check for duplicates';
+  $('send-label').textContent='Send to Paperless';
+  $('submit').disabled=checkButton.disabled=false;
+}
+
+function line(parent,tag,value) {
+  const el=document.createElement(tag);
+  el.textContent=value;
+  parent.append(el);
+}
+
+function showCheck(result) {
+  const summary=$('check-result');
+  summary.replaceChildren();
+  $('matches').replaceChildren();
+  const warnings=[];
+  let heading,detail='';
+  if (result.error) {
+    heading='Check incomplete';
+    warnings.push(result.error);
+  } else {
+    const {matches,checked,total,uncertain,dates,lowConfidence,count}=result;
+    if (count) {
+      heading=matches[0].likely && !lowConfidence?'Likely duplicate':'Possible duplicate';
+      warnings.push(count===1?'A similar document is already in Paperless.':count+' similar documents in Paperless. Showing the closest '+matches.length+'.');
+    } else {
+      heading='No close match found';
+    }
+    if (lowConfidence) warnings.push('Some of your receipt was hard to read.');
+    if (!dates.length) warnings.push('No printed date recognised on your receipt.');
+    if (checked<total) {
+      const missing=total-checked;
+      warnings.push(missing+(missing===1?' document':' documents')+' could not be read.');
+    }
+    if (uncertain) warnings.push('Text was hard to read in '+uncertain+' archived '+(uncertain===1?'file.':'files.'));
+    if (warnings.length && !count) heading=checked?'No close match · Review needed':'Check needs review';
+    detail=checked+' of '+total+' documents compared.';
+    if (dates.length) detail+=' Receipt '+(dates.length===1?'date ':'dates ')+dates.map(formatDate).join(', ')+'.';
+    for (const match of matches) {
+      const link=document.createElement('a');
+      link.className='match';
+      link.href=new URL('documents/'+match.id+'/details',serverUrl).href;
+      link.target='_blank';
+      link.rel='noopener noreferrer';
+      line(link,'b',match.title+' ↗');
+      line(link,'p',['#'+match.id,formatDate(match.date),...match.reasons].filter(Boolean).join(' · '));
+      $('matches').append(link);
+    }
+  }
+  panel.dataset.state=warnings.length?'warning':'clear';
+  line(summary,'strong',heading);
+  if (detail) line(summary,'p',detail);
+  if (warnings.length) line(summary,'p',warnings.join(' '));
+  checkButton.querySelector('span').textContent='Check again';
+  $('send-label').textContent=warnings.length?'Review before sending':'Send to Paperless';
+  checked={receipt,time:Date.now(),heading,warning:warnings.join(' ')};
+}
+
+function formatDate(date) {
+  return date?date.split('-').reverse().join('/'):'';
+}
+
+async function checkReceipt() {
+  if (!receipt || checking || sending) return;
+  if (!connected) return openSettings();
+  if (receipt.file.size>19*1024*1024) return message('Please use a file under 19 MB.');
+  resetCheck();
+  message('');
+  const controller=new AbortController();
+  checking=controller;
+  const timer=setTimeout(()=>controller.abort(),85000);
+  $('submit').disabled=checkButton.disabled=true;
+  checkButton.setAttribute('aria-busy','true');
+  checkButton.querySelector('span').textContent='Checking Paperless…';
+  line($('check-result'),'p','Reading the text and dates. This can take a few seconds.');
+  try {
+    const response=await fetch('/duplicates',{
+      method:'POST',headers:{...headers,'Content-Type':'application/octet-stream'},
+      body:receipt.file,signal:controller.signal
+    });
+    const data=await response.json();
+    if (checking!==controller) return;
+    if (!response.ok) throw new Error(data.error || 'Could not complete the check.');
+    showCheck(data);
+  } catch (error) {
+    if (checking!==controller) return;
+    showCheck({error:controller.signal.aborted?'The check timed out. Try again.':
+      error.name==='Error'?error.message:'Could not reach the scanner. Try again.'});
+  } finally {
+    clearTimeout(timer);
+    if (checking===controller) {
+      checking=null;
+      checkButton.removeAttribute('aria-busy');
+      $('submit').disabled=checkButton.disabled=false;
+      if (checked) panel.scrollIntoView({block:'nearest'});
+    }
+  }
+  return checked;
+}
+
+checkButton.addEventListener('click',checkReceipt);
+$('go-back').addEventListener('click',()=>{
+  confirmSend.close();
+  panel.scrollIntoView({block:'start'});
+});
+$('send-anyway').addEventListener('click',()=>{
+  confirmSend.close();
+  if (checked?.receipt===receipt && checked?.warning) send();
+});
+
 form.addEventListener('submit',async event=>{
   event.preventDefault();
+  if (checking || sending || !receipt) return;
+  if (!connected) return openSettings();
+  if (!checked || Date.now()-checked.time>60000) {
+    const completed=await checkReceipt();
+    if (!completed || completed!==checked || completed.receipt!==receipt) return;
+    // Never obscure a newly detected match with a modal. Let the user
+    // inspect the Paperless links before choosing to send again.
+    if (checked.warning) {
+      panel.scrollIntoView({block:'start'});
+      return;
+    }
+  }
+  if (checked.warning) {
+    $('confirm-title').textContent=checked.heading;
+    $('confirm-reason').textContent=checked.warning+' Send this receipt to Paperless anyway?';
+    confirmSend.showModal();
+    return;
+  }
+  send();
+});
+
+async function send() {
   if (sending || !receipt) return;
   if (!connected) return openSettings();
   if (receipt.file.size>19*1024*1024) return message('Please use a file under 19 MB.');
@@ -215,7 +364,7 @@ form.addEventListener('submit',async event=>{
     sending=false;
     controls.forEach(el=>el.disabled=false);
   }
-});
+}
 
 fetch('/auth/status').then(r=>r.json()).then(info=>{
   $('logout').hidden=!info.required;

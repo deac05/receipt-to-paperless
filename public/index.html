@@ -73,12 +73,20 @@
           <button type="button" id="editor-open"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v16h16M2 6h16v16"/></svg> Adjust crop</button>
         </div>
       </div>
+      <section id="duplicate-check" aria-label="Duplicate check">
+        <button id="check" type="button">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6M7 10l2 2 4-4"/></svg>
+          <span>Check for duplicates</span>
+        </button>
+        <div id="check-result" role="status" aria-live="polite"></div>
+        <div id="matches"></div>
+      </section>
       <label class="field" for="title">Title <span>Optional</span></label>
       <input id="title" name="title" type="text" maxlength="128" placeholder="e.g. Team lunch">
       <button type="button" id="tags-open" class="secondary">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v7l10 10 8-8L11 3H4a1 1 0 0 0-1 1ZM8 8h.01"/></svg> <span id="selected-tags">Add Paperless tags</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
       </button>
-      <button id="submit" class="primary" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg> Send to Paperless</button>
+      <button id="submit" class="primary" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg> <span id="send-label">Send to Paperless</span></button>
     </form>
     <footer>
       <button type="button" id="connection-button"><span id="dot"></span> <span id="connection-label">Checking Paperless…</span></button>
@@ -86,6 +94,12 @@
     </footer>
   </main>
 
+  <dialog id="confirm-send" class="sheet" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Send this receipt?</h2>
+    <p id="confirm-reason"></p>
+    <button class="primary" id="go-back" autofocus>Back to review</button>
+    <button class="link" id="send-anyway">Send anyway</button>
+  </dialog>
   <dialog id="tags" class="sheet" aria-labelledby="tags-heading">
     <div class="row"><h2 id="tags-heading">Paperless tags</h2>
       <button id="tags-refresh" aria-label="Refresh tags" class="icon-button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2-5l2 2M20 3v6h-6"/></svg></button>

@@ -4,8 +4,8 @@ A small, self-hosted web app for photographing receipts on your phone and sendin
 
 ## Requirements
 
-- Node.js 20 or later (or Docker)
-- A reachable Paperless-ngx server and an API token with permission to add documents
+- Docker, or Node.js 20.3+ with Tesseract 5, English OCR data and Poppler utilities on the server
+- A reachable Paperless-ngx server and an API token with permission to add documents and read the archive you want to check
 - A phone that can reach the app
 
 ## Run
@@ -22,9 +22,11 @@ Open `http://127.0.0.1:3000` on the host computer. Sign in with the configured `
 
 For phone access, bind to your network interface with `HOST=0.0.0.0` and put the app behind a trusted HTTPS reverse proxy on your private network. Live camera access requires HTTPS or localhost. Plain HTTP leaves credentials and receipts unencrypted. Keep the app private. It uses a shared password and has no rate limiting or individual accounts.
 
-Set `APP_AUTH_DISABLED=true` to disable sign-in only when another trusted access control protects the app. Anyone who can reach it can then change the connection and upload documents.
+Set `APP_AUTH_DISABLED=true` to disable sign-in only when another trusted access control protects the app. Anyone who can reach it can then change the connection, check for matches, see matching document summaries and upload files.
 
 Open **Paperless connection** using the settings button. Enter the server URL and an API token from **My Profile** in Paperless. The app checks the connection and saves it to `./data/paperless.json` with restricted permissions. Set `APP_DATA_DIR` to choose a persistent, private directory. A saved connection is shared across this installation and takes precedence over `PAPERLESS_URL` and `PAPERLESS_TOKEN`. Your Paperless URL may include a path prefix.
+
+The Dockerfile includes the OCR tools. Rebuild the image when upgrading. On Debian or Ubuntu without Docker, install `tesseract-ocr`, `tesseract-ocr-eng` and `poppler-utils` with your package manager. The checks need `tesseract`, `pdftotext`, `pdfinfo` and `pdftoppm` on the server PATH.
 
 For Docker, pass the same variables through your deployment's secret management, set `HOST=0.0.0.0`, and publish port 3000 to a trusted HTTPS proxy. Avoid committing credentials to a repository.
 
@@ -44,9 +46,18 @@ Detection and perspective correction run in the browser. Only the file you appro
 
 The live camera requests high-resolution video and prefers a high-resolution still when the browser provides one. A manually adjusted live outline needs matching framing, so a different still aspect ratio uses the video frame instead. Camera capabilities vary by browser and phone. If the preview is soft, try **Take photo** for your phone's native camera and crop afterwards.
 
+## Check for duplicates
+
+Tap **Check for duplicates** on the review screen to compare your photo or PDF without adding anything to Paperless. **Send to Paperless** also runs the check automatically if the result is missing or more than a minute old. Changing the file, crop or connection clears the result.
+
+- The app server reads the reviewed file with local OCR or PDF text extraction. It fetches every page of documents visible to the configured Paperless token and compares their full stored text. English dates and day-first numeric dates, matching transaction references, amounts and totals help distinguish similar receipts. The Paperless document date provides supporting evidence when a printed date is missing.
+- The review shows the dates found, archive coverage and up to five closest matches. Tap a match to open it in Paperless. The similarity percentage measures text overlap. It is not a probability. A match or an incomplete check pauses the app. Choose **Review before sending** and **Send anyway** only if you want to proceed.
+- Checks support JPEG, PNG, WebP and PDFs up to 15 pages. The PDF reader uses embedded text where available and runs OCR on pages with little text. The app also tries to recover missing text from up to six archived documents per check, caching recovered text in server memory for up to ten minutes for unchanged files. The uploaded candidate is processed in memory. No external OCR service is used.
+- OCR can miss or misread print. Documents outside the token's permissions, deleted documents and uploads still in the processing queue may be absent. This is a review aid in the web app. Direct API uploads remain unchanged.
+
 ## Development
 
-`node --test` checks receipt detection, manual cropping, perspective correction, authentication and uploads to a local mock Paperless server. No third-party packages are required.
+`node --test` checks receipt detection, manual cropping, perspective correction, duplicate matching, pagination, authentication and uploads to a local mock Paperless server. The automated tests require no external OCR tools or npm packages.
 
 ## Licence
 

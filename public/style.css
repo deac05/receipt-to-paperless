@@ -236,3 +236,22 @@ dialog::backdrop { background:#07191590; }
   #controls .tools { display:grid; grid-template-columns:1fr 1fr; }
   #controls .tools button { flex-direction:column; gap:3px; padding:5px 0; }
 }
+
+#duplicate-check { border:1px solid var(--line); border-radius:15px; background:#fff; scroll-margin-top:14px; }
+#check { width:100%; color:var(--green); min-height:50px; padding:8px; }
+#check-result:not(:empty) { padding:0 15px 14px; font-size:.91rem; overflow-wrap:anywhere; }
+#check-result p,.match p { margin-top:4px; font-size:.86rem; }
+#duplicate-check[data-state=warning] { background:#fffaed; border-color:#e9d3a6; }
+#duplicate-check[data-state=warning] strong,#send-anyway { color:#854114; }
+#duplicate-check[data-state=clear] { background:#eaf6ed; border-color:#bfdcc9; }
+.match { display:block; color:inherit; text-decoration:none; padding:13px 15px; border-top:1px solid #173c3526; overflow-wrap:anywhere; }
+.match b { font-size:.94rem; text-decoration:underline; text-underline-offset:3px; }
+#confirm-send { padding-top:26px; }
+#send-anyway { display:flex; width:100%; margin-top:7px; }
+#check[aria-busy=true] { opacity:1; }
+#check[aria-busy=true] svg { border-radius:50%; border:2px solid var(--line); border-top-color:currentColor; animation:spin 1s linear infinite; }
+#check[aria-busy=true] path { visibility:hidden; }
+@keyframes spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce) { #check[aria-busy=true] svg { animation:none; } }
+@media (max-height:800px) { #image { height:clamp(120px,24vh,235px); } }
+

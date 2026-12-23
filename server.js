@@ -1,4 +1,7 @@
 import http from 'node:http';
+import { extractText, fileKind } from './ocr.js';
+import { describe } from './match.js';
+import { checkArchive } from './duplicates.js';
 import { readFile, mkdir, writeFile, rename, unlink } from 'node:fs/promises';
 import { timingSafeEqual, randomUUID, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -59,6 +62,42 @@ async function body(req, limit) {
   return Buffer.concat(chunks);
 }
 function json(res, status, value) {res.writeHead(status, {'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify(value));}
+let checking=false;
+async function duplicates(req,res) {
+  if (req.headers['x-receipt-upload']!=='1' || req.headers['content-type']!=='application/octet-stream') {
+    return json(res,403,{error:'Invalid check request.'});
+  }
+  if (!connection) return json(res,400,{error:'Connect Paperless first.'});
+  if (checking) return json(res,429,{error:'Another receipt is being checked. Try again shortly.'});
+  checking=true;
+  const target=connection;
+  const stop=new AbortController();
+  const signal=AbortSignal.any([stop.signal,AbortSignal.timeout(80000)]);
+  res.once('close',()=>stop.abort());
+  try {
+    let bytes;
+    try { bytes=await body(req,19*1024*1024); }
+    catch { return json(res,413,{error:'Choose a file under 19 MB.'}); }
+    if (!fileKind(bytes)) return json(res,415,{error:'Check a JPEG, PNG, WebP or PDF. Try taking a new photo.'});
+    let result;
+    try { result=await extractText(bytes,signal); }
+    catch (error) {
+      const unavailable=error.code==='ENOENT';
+      return json(res,unavailable?503:422,{error:unavailable?'The scanner needs Tesseract and Poppler installed.':
+        'Could not read the full file. Try a clearer image or a PDF with up to 15 pages.'});
+    }
+    const scan=describe(result.text);
+    if (!scan.readable) return json(res,422,{error:'Too little text to compare. Retake the photo in good light.'});
+    const summary=await checkArchive(target,scan,signal);
+    if (target!==connection) return json(res,409,{error:'Paperless connection changed. Check again.'});
+    json(res,200,{...summary,dates:scan.dates,lowConfidence:result.uncertain});
+  } catch {
+    json(res,502,{error:'Could not check the complete Paperless archive. Check your connection and try again.'});
+  } finally {
+    checking=false;
+  }
+}
+
 const server = http.createServer(async (req,res) => {
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Cache-Control','no-store');
@@ -82,6 +121,7 @@ const server = http.createServer(async (req,res) => {
     if(req.method==='GET' && path==='/'){res.writeHead(303,{Location:'/login'});return res.end();}
     return json(res,401,{error:'Sign in required.'});
   }
+  if (req.method==='POST' && path==='/duplicates') return duplicates(req,res);
   if (req.method === 'GET' && files[path]) {
     const [name,type] = files[path];
     try {const data = await readFile(fileURLToPath(new URL('./public/'+name, import.meta.url))); res.writeHead(200,{'Content-Type':type}); return res.end(data);} catch {res.writeHead(500); return res.end('Unable to load app');}
