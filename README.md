@@ -60,4 +60,6 @@ Run `node --test` with Node.js 22 to test the detector, crop geometry, matching 
 
 [Report a problem](https://github.com/deac05/receipt-to-paperless/issues/new) with your phone, browser and steps to reproduce it. Use fictional or redacted examples. Keep API tokens, real receipts, server addresses and login details private.
 
+Sharing this project? The [preview image](docs/images/social-preview.png) and [short demo](docs/images/scan.gif) use a fictional receipt and simulated results.
+
 [MIT licensed](LICENSE). Independent project, unaffiliated with Paperless-ngx.
