@@ -1,8 +1,10 @@
 # Receipt to Paperless
 
-**A self-hosted receipt scanner for [Paperless-ngx](https://docs.paperless-ngx.com/).** Scan a receipt in your phone’s browser, straighten it and check whether you’ve already filed it. The app runs on your own server with Docker Compose.
+**A free, self-hosted mobile receipt scanner for [Paperless-ngx](https://docs.paperless-ngx.com/)** with automatic cropping, perspective correction, OCR and duplicate detection. Runs locally with Docker.
 
-[Download ZIP](https://github.com/deac05/receipt-to-paperless/archive/refs/heads/main.zip) · [Quick start](#quick-start) · [Watch the demo](docs/images/scan.gif) · [Phone setup](docs/setup.md#connect-your-phone) · [Release notes](CHANGELOG.md)
+Photographed a receipt twice? Check the new scan against your archive before you upload it, even if you took the second photo at a different angle.
+
+[Download v1.0.0 (ZIP)](https://github.com/deac05/receipt-to-paperless/archive/refs/tags/v1.0.0.zip) · [Quick start](#quick-start) · [Watch the demo](docs/images/scan.gif) · [Phone setup](docs/setup.md#connect-your-phone) · [Release notes](https://github.com/deac05/receipt-to-paperless/releases/tag/v1.0.0)
 
 | Scan | Straighten | Check for duplicates |
 | :---: | :---: | :---: |
@@ -30,7 +32,7 @@
 
 You need a running [Paperless-ngx](https://docs.paperless-ngx.com/setup/) instance and [Docker with Compose](https://docs.docker.com/compose/install/). The scanner connects to your existing archive.
 
-1. [Download and extract the project](https://github.com/deac05/receipt-to-paperless/archive/refs/heads/main.zip) into its own folder.
+1. [Download and extract v1.0.0](https://github.com/deac05/receipt-to-paperless/archive/refs/tags/v1.0.0.zip) into its own folder.
 2. Start Docker and launch the scanner from the extracted folder.
 
    | Platform | Launcher |
