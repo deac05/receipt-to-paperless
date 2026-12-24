@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!package.json
+!server.js
+!duplicates.js
+!match.js
+!ocr.js
+!public/
+!public/**
