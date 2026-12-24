@@ -1,0 +1,39 @@
+name: Publish release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.repository == 'deac05/receipt-to-paperless' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Publish the documented package version if it is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          file() {
+            gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/$1?ref=$GITHUB_SHA"
+          }
+          version=$(file package.json | jq -er '.version')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists"
+            exit 0
+          fi
+          file CHANGELOG.md > changelog.md
+          awk -v tag="$tag" '/^## / { if (found) exit; found=($2==tag); next } found' changelog.md > notes.md
+          test -s notes.md
+          sed -i "s|(README.md#quick-start)|(https://github.com/$GH_REPO/tree/$tag#quick-start)|g" notes.md
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Receipt to Paperless $tag" --notes-file notes.md
