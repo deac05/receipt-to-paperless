@@ -2,6 +2,7 @@
 !Dockerfile
 !package.json
 !server.js
+!access.js
 !duplicates.js
 !match.js
 !ocr.js

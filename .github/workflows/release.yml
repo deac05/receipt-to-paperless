@@ -1,39 +1,118 @@
-name: Publish release
+name: Test and publish scanner
 
 on:
   push:
     branches: [main]
-    paths:
-      - '.github/workflows/release.yml'
+    paths: [package.json, .github/workflows/release.yml]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: receipt-scanner-release
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/deac05/receipt-to-paperless
 
 jobs:
-  release:
-    if: github.repository == 'deac05/receipt-to-paperless' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  version:
+    if: github.repository == 'deac05/receipt-to-paperless' && (github.ref == 'refs/heads/main' || (github.event_name == 'release' && !github.event.release.prerelease))
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      latest: ${{ steps.check.outputs.latest }}
     steps:
-      - name: Publish the documented package version if it is new
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          file() {
-            gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/$1?ref=$GITHUB_SHA"
-          }
-          version=$(file package.json | jq -er '.version')
+          version=$(jq -er .version package.json)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          tag="v$version"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release $tag already exists"
+          grep -Fx "## v$version" CHANGELOG.md
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+          elif gh release view "v$version" >/dev/null 2>&1; then
+            echo 'Version already released. Bump package.json to publish again.'
             exit 0
           fi
-          file CHANGELOG.md > changelog.md
-          awk -v tag="$tag" '/^## / { if (found) exit; found=($2==tag); next } found' changelog.md > notes.md
-          test -s notes.md
-          sed -i "s|(README.md#quick-start)|(https://github.com/$GH_REPO/tree/$tag#quick-start)|g" notes.md
-          gh release create "$tag" --target "$GITHUB_SHA" --title "Receipt to Paperless $tag" --notes-file notes.md
+          if gh api "repos/$GH_REPO/git/ref/tags/v$version" > /dev/null 2>&1; then
+            test "$(gh api "repos/$GH_REPO/commits/v$version" --jq .sha)" = "$GITHUB_SHA"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          latest=true
+          if [[ "$GITHUB_EVENT_NAME" == release && "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" != "v$version" ]]; then
+            latest=false
+          fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    if: needs.version.outputs.version != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run app tests on native hardware
+        run: docker run --rm -v "$PWD:/src:ro" -w /src node:22-alpine node --test
+      - name: Build and test the Docker image
+        run: |
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$VERSION" -t "$IMAGE:$VERSION" .
+          bash scripts/test-image.sh "$IMAGE:$VERSION" "$ARCH"
+      - name: Deploy both stacks via the Portainer CE API
+        run: bash scripts/test-portainer.sh
+      - name: Save the tested image
+        run: docker save "$IMAGE:$VERSION" | gzip -1 > "receipt-to-paperless-$ARCH.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.arch }}
+          path: receipt-to-paperless-*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          merge-multiple: true
+      - name: Publish the multi-platform image and release downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+          LATEST: ${{ needs.version.outputs.latest }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          bash scripts/publish.sh

@@ -4,7 +4,7 @@
 
 Photographed a receipt twice? Check the new scan against your archive before you upload it, even if you took the second photo at a different angle.
 
-[Download v1.0.0 (ZIP)](https://github.com/deac05/receipt-to-paperless/archive/refs/tags/v1.0.0.zip) · [Quick start](#quick-start) · [Watch the demo](docs/images/scan.gif) · [Phone setup](docs/setup.md#connect-your-phone) · [Release notes](https://github.com/deac05/receipt-to-paperless/releases/tag/v1.0.0)
+[Download launchers (ZIP)](https://github.com/deac05/receipt-to-paperless/archive/refs/tags/v1.1.0.zip) · [Docker](#quick-start) · [Portainer](#portainer) · [Watch the demo](docs/images/scan.gif) · [Phone setup](docs/setup.md#connect-your-phone) · [Release notes](https://github.com/deac05/receipt-to-paperless/releases/tag/v1.1.0)
 
 | Scan | Straighten | Check for duplicates |
 | :---: | :---: | :---: |
@@ -30,23 +30,40 @@ Photographed a receipt twice? Check the new scan against your archive before you
 
 ## Quick start
 
-You need a running [Paperless-ngx](https://docs.paperless-ngx.com/setup/) instance and [Docker with Compose](https://docs.docker.com/compose/install/). The scanner connects to your existing archive.
+You need [Docker with Compose](https://docs.docker.com/compose/install/) and a running [Paperless-ngx](https://docs.paperless-ngx.com/setup/) instance. Prebuilt Linux images support Intel/AMD 64-bit and ARM64, including Apple Silicon and 64-bit Raspberry Pi.
 
-1. [Download and extract v1.0.0](https://github.com/deac05/receipt-to-paperless/archive/refs/tags/v1.0.0.zip) into its own folder.
-2. Start Docker and launch the scanner from the extracted folder.
+**On your computer** — [Download the ZIP](https://github.com/deac05/receipt-to-paperless/archive/refs/tags/v1.1.0.zip), extract it and start Docker. Double-click **start.cmd** on Windows or **start.command** on macOS. On Linux or a NAS run `sh start.command` in the extracted folder. The launchers can download and verify the release image if a registry pull fails.
 
-   | Platform | Launcher |
-   | --- | --- |
-   | Windows | Double-click **start.cmd** with Docker Desktop running Linux containers. |
-   | macOS | Double-click **start.command** or run `sh start.command` in Terminal. |
-   | Linux or NAS | Run `sh start.command` in a terminal. |
+**Already using Compose?** From an empty folder, run these commands.
 
-3. Open [the scanner on the Docker host](http://127.0.0.1:3000). The launcher prints a generated login on first run and saves it in `.env`. Keep that file private.
-4. Open **Paperless connection**. Enter your server URL and an API token from **My Profile** in Paperless. The token needs access to read the documents and tags you want to compare and permission to add documents.
+```sh
+curl -fLO https://github.com/deac05/receipt-to-paperless/releases/download/v1.1.0/compose.yaml
+docker compose up -d
+docker compose logs scanner
+```
 
-**Using a phone?** The default port is only available on the Docker host. Follow [Connect your phone](docs/setup.md#connect-your-phone) to put a trusted HTTPS address on your private network. Live camera access requires HTTPS or localhost.
+Open [the scanner on the Docker host](http://127.0.0.1:3000) and [finish setup](#finish-setup). For a headless server use [Portainer](#portainer) or the [phone stack](docs/setup.md#connect-your-phone). If a registry pull says **denied**, [load the prebuilt release](docs/setup.md#install-from-a-release-archive).
 
-Prefer to manage the login yourself? Set `APP_PASSWORD` in a private `.env` file and run `docker compose up -d --build --wait`. See [installation, upgrades and troubleshooting](docs/setup.md).
+## Portainer
+
+1. In a **Docker Standalone** environment open **Stacks → Add stack → Web editor**. Name the stack `receipt-to-paperless`.
+2. Paste **one** of the files below. No repository checkout, Dockerfile or Paperless token is needed here.
+3. Select **Deploy the stack**. Open **Containers → scanner → Logs** to get the one-time code. If the image pull is denied, [import the image archive](docs/setup.md#install-from-a-release-archive) first, then deploy again.
+
+| Choose your setup | Copy the complete YAML | Open on your network |
+| --- | --- | --- |
+| Live camera on your phone | [HTTPS stack](https://raw.githubusercontent.com/deac05/receipt-to-paperless/v1.1.0/compose.https.yaml) · set `SCANNER_HOST` to your server’s LAN IP or local hostname | `https://SERVER:8443` after [trusting your own certificate](docs/setup.md#connect-your-phone) |
+| Quick test on a trusted LAN | [LAN stack](https://raw.githubusercontent.com/deac05/receipt-to-paperless/v1.1.0/portainer.yaml) · no variables required | `http://SERVER:3000` · unencrypted, file import and native camera only |
+
+Replace `SERVER` with your Docker server’s address. Keep ports private. Use trusted HTTPS when entering credentials over the network. [More Portainer options and upgrades](docs/setup.md#portainer).
+
+## Finish setup
+
+1. Open the scanner. Enter the newest **one-time setup code** printed by the launcher or in the scanner logs. Keep it private.
+2. Choose a scanner username and password. Leave **Require a scanner login** on unless you have separate access controls.
+3. Enter your Paperless-ngx URL and API token from **My Profile**, then tap **Test and connect**. The account needs to read the documents and tags you use and have permission to add documents.
+
+[Setup guide](docs/setup.md) · [Phone and HTTPS](docs/setup.md#connect-your-phone) · [Troubleshooting](docs/setup.md#troubleshooting)
 
 ## What the duplicate check can tell you
 

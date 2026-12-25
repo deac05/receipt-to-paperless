@@ -1,0 +1,5 @@
+# Optional override for building the checkout without a registry.
+services:
+  scanner:
+    image: receipt-to-paperless:local
+    build: .

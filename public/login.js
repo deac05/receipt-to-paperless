@@ -1,5 +1,5 @@
 const form=document.querySelector('#login-form'), status=document.querySelector('#login-status'), button=form.querySelector('button');
-fetch('/auth/status').then(r=>r.json()).then(data=>{if(data.authenticated)location.replace('/');}).catch(()=>{});
+fetch('/auth/status').then(r=>r.json()).then(data=>{if(data.setup)location.replace('/setup');else if(data.authenticated)location.replace('/');}).catch(()=>{});
 form.addEventListener('submit',async event=>{
   event.preventDefault(); button.disabled=true; status.textContent='Signing in…';
   try{

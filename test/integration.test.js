@@ -74,4 +74,6 @@ test('authentication can be explicitly disabled', async t => {
   let response;for(let i=0;i<50;i++){try{response=await fetch(`http://127.0.0.1:${port}/auth/status`);break;}catch{await delay(50);}}
   assert.deepEqual(await response.json(),{required:false,authenticated:true});
   response=await fetch(`http://127.0.0.1:${port}/`);assert.equal(response.status,200);
+  assert.equal(new URL(response.url).pathname,'/setup');
+  assert.match(await response.text(),/Connect Paperless/);
 });

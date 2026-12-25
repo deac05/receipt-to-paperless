@@ -1,5 +1,16 @@
 # Release notes
 
+## v1.1.0
+
+Install Receipt to Paperless on Linux AMD64 or ARM64 with Docker Compose or Portainer. [Start here](README.md#quick-start).
+
+- Use the prebuilt image `ghcr.io/deac05/receipt-to-paperless:1.1.0`. The two Docker image archives below also work with Portainer’s **Images → Import** or `docker load`. Choose **amd64** for Intel/AMD and **arm64** for 64-bit ARM. Check downloads with SHA256SUMS.
+- Use `compose.yaml` for localhost, `portainer.yaml` on a private LAN or `compose.https.yaml` for HTTPS on a phone. The HTTPS option needs a server address and trust in your own local CA.
+- The setup wizard uses a one-time code from the scanner logs. Set a login, then test and save your Paperless-ngx URL and API token. Login is on by default.
+- The scanner now rejects proxy sign-in pages when testing a Paperless connection.
+
+**Upgrading** — Keep the same Compose project name, data volume and private environment settings. Existing credentials and connections take precedence. Back up the data first. A new setup code appears only if no login is configured.
+
 ## v1.0.0
 
 First packaged release of Receipt to Paperless for self-hosted Paperless-ngx libraries.

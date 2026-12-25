@@ -1,0 +1,53 @@
+services:
+  scanner:
+    image: ghcr.io/deac05/receipt-to-paperless:1.1.0
+    restart: unless-stopped
+    environment:
+      APP_USERNAME: ${APP_USERNAME:-receipt}
+      APP_PASSWORD: ${APP_PASSWORD:-}
+      APP_AUTH_DISABLED: ${APP_AUTH_DISABLED:-false}
+      PAPERLESS_URL: ${PAPERLESS_URL:-}
+      PAPERLESS_TOKEN: ${PAPERLESS_TOKEN:-}
+    volumes:
+      - scanner-data:/data
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    pids_limit: 100
+
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SCANNER_HOST: ${SCANNER_HOST:?Set SCANNER_HOST to your server LAN IP or local DNS name}
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        cat >/tmp/Caddyfile <<'CADDY'
+        {
+          default_sni {$$SCANNER_HOST}
+          auto_https disable_redirects
+          skip_install_trust
+        }
+        https://{$$SCANNER_HOST}:8443 {
+          tls internal
+          reverse_proxy scanner:3000
+        }
+        CADDY
+        exec caddy run --config /tmp/Caddyfile --adapter caddyfile
+    ports:
+      - "${SCANNER_BIND:-0.0.0.0}:${HTTPS_PORT:-8443}:8443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - scanner
+
+volumes:
+  caddy-data:
+  caddy-config:
+  scanner-data:

@@ -1,18 +1,20 @@
 @echo off
 setlocal
 pushd "%~dp0" || exit /b 1
-set "FIRST_RUN="
 docker compose version >nul 2>&1 || goto docker_error
 docker info >nul 2>&1 || goto docker_error
-if not exist ".env" if not defined APP_PASSWORD (
-  powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $bytes=New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $secret=[BitConverter]::ToString($bytes).Replace('-',''); $f=[IO.File]::Open('.env',[IO.FileMode]::CreateNew); try { $data=[Text.Encoding]::ASCII.GetBytes('APP_USERNAME=receipt'+[Environment]::NewLine+'APP_PASSWORD='+$secret+[Environment]::NewLine); $f.Write($data,0,$data.Length) } finally { $f.Dispose() }"
-  if errorlevel 1 goto failure
-  set "FIRST_RUN=1"
-)
-docker compose up -d --build --wait || goto failure
-for /f "delims=" %%a in ('docker compose port scanner 3000') do echo Receipt to Paperless is ready at http://%%a
-echo Use the scanner username and password set in .env or your environment.
-if defined FIRST_RUN type .env
+for /f "delims=" %%i in ('docker compose config --images') do set "SCANNER_IMAGE=%%i"
+if not defined SCANNER_IMAGE goto failure
+docker image inspect "%SCANNER_IMAGE%" >nul 2>&1 && goto start
+docker compose pull scanner && goto start
+echo Trying the prebuilt GitHub release download...
+powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $arch=docker version --format '{{.Server.Arch}}'; if($arch -notin 'amd64','arm64'){exit 1}; $url='https://github.com/deac05/receipt-to-paperless/releases/download/v'+$env:SCANNER_IMAGE.Split(':')[-1];$name='receipt-to-paperless-'+$arch+'.tar.gz';$f=[IO.Path]::GetTempFileName();try{$sums=Invoke-RestMethod ($url+'/SHA256SUMS');Invoke-WebRequest -UseBasicParsing ($url+'/'+$name) -OutFile $f; $hash=(Get-FileHash $f -Algorithm SHA256).Hash; if(($sums -split [char]10) -notcontains ($hash+'  '+$name)){throw 'Checksum mismatch'};docker load -i $f;exit $LASTEXITCODE}finally{Remove-Item -LiteralPath $f}"
+if errorlevel 1 docker build -t "%SCANNER_IMAGE%" . || goto failure
+:start
+docker compose up -d --wait || goto failure
+for /f "delims=" %%a in ('docker compose port scanner 3000') do echo Open http://%%a on the Docker host.
+docker compose logs --no-log-prefix --tail 12 scanner | findstr /c:"One-time scanner setup code:"
+echo Already set up? Use your existing scanner login. See docs\setup.md for phone access.
 popd
 pause
 exit /b 0

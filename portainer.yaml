@@ -1,0 +1,26 @@
+# Trusted LAN only. For the phone camera, see compose.https.yaml.
+# Set SCANNER_BIND to a specific LAN IP to restrict the listening interface.
+services:
+  scanner:
+    image: ghcr.io/deac05/receipt-to-paperless:1.1.0
+    restart: unless-stopped
+    environment:
+      APP_USERNAME: ${APP_USERNAME:-receipt}
+      APP_PASSWORD: ${APP_PASSWORD:-}
+      APP_AUTH_DISABLED: ${APP_AUTH_DISABLED:-false}
+      PAPERLESS_URL: ${PAPERLESS_URL:-}
+      PAPERLESS_TOKEN: ${PAPERLESS_TOKEN:-}
+    ports:
+      - "${SCANNER_BIND:-0.0.0.0}:${SCANNER_PORT:-3000}:3000"
+    volumes:
+      - scanner-data:/data
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    pids_limit: 100
+
+volumes:
+  scanner-data:

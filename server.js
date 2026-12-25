@@ -3,20 +3,19 @@ import { extractText, fileKind } from './ocr.js';
 import { describe } from './match.js';
 import { checkArchive } from './duplicates.js';
 import { readFile, mkdir, writeFile, rename, unlink } from 'node:fs/promises';
-import { timingSafeEqual, randomUUID, randomBytes } from 'node:crypto';
+import { createLogin, loadAccess, matchesLogin, validCode } from './access.js';
+import { randomUUID, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
-const password = process.env.APP_PASSWORD;
-const username = process.env.APP_USERNAME;
-const authDisabled = process.env.APP_AUTH_DISABLED === 'true';
-if (!authDisabled && !password) throw new Error('Set APP_PASSWORD or explicitly set APP_AUTH_DISABLED=true.');
 const dataDir = process.env.APP_DATA_DIR || './data';
+let access=await loadAccess(dataDir,process.env);
 const configPath = join(dataDir, 'paperless.json');
 function validateConnection(base, token) {
   if (typeof base !== 'string' || typeof token !== 'string' || !token.trim() || token.length > 4096 || /[\r\n]/.test(token)) throw new Error('Enter a Paperless URL and API token.');
   const url = new URL(base.endsWith('/') ? base : base + '/');
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('Enter a valid HTTP or HTTPS Paperless URL.');
+  if (url.search || url.hash || !url.hostname) throw new Error('Enter the base URL of your Paperless server.');
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Enter a valid HTTP or HTTPS Paperless URL.');
   return {url: url.href, token: token.trim()};
 }
 let connection = null;
@@ -30,6 +29,7 @@ try {
 const maxBytes = 20 * 1024 * 1024;
 const files = {
   '/': ['index.html','text/html; charset=utf-8'],
+  '/setup': ['setup.html','text/html; charset=utf-8'],
   '/login': ['login.html','text/html; charset=utf-8'],
   '/style.css': ['style.css','text/css; charset=utf-8'],
   '/icon.svg': ['icon.svg','image/svg+xml'],
@@ -37,20 +37,19 @@ const files = {
   '/icon-512.png': ['icon-512.png','image/png'],
   '/manifest.webmanifest': ['manifest.webmanifest','application/manifest+json']
 };
-for (const name of ['login','app','crop','geometry','scanner','scan-worker','imaging']) {
+for (const name of ['login','setup','app','crop','geometry','scanner','scan-worker','imaging']) {
   files['/'+name+'.js'] = [name+'.js','text/javascript; charset=utf-8'];
 }
-const publicFiles=new Set(['/login','/login.js','/style.css','/icon.svg','/icon-192.png','/icon-512.png','/manifest.webmanifest']);
+const publicFiles=new Set(['/setup','/setup.js','/login','/login.js','/style.css','/icon.svg','/icon-192.png','/icon-512.png','/manifest.webmanifest']);
 const sessions=new Map(), sessionLifetime=24*60*60*1000;
 function sessionId(req) {return (req.headers.cookie || '').split(';').map(s=>s.trim()).find(s=>s.startsWith('receipt_session='))?.slice('receipt_session='.length);}
 function authorised(req) {
-  if(authDisabled)return true;
+  if(access.disabled)return true;
   const id=sessionId(req), expiry=sessions.get(id);
   if(!expiry)return false;
   if(expiry<Date.now()){sessions.delete(id);return false;}
   return true;
 }
-function sameSecret(a,b) {const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length && timingSafeEqual(x,y);}
 function cookie(req,id,maxAge){
   const secure=req.socket.encrypted || req.headers['x-forwarded-proto']==='https';
   return `receipt_session=${id}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure?'; Secure':''}`;
@@ -62,6 +61,77 @@ async function body(req, limit) {
   return Buffer.concat(chunks);
 }
 function json(res, status, value) {res.writeHead(status, {'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify(value));}
+async function savePrivate(path, value) {
+  await mkdir(dataDir, {recursive:true, mode:0o700});
+  const temp=join(dataDir, '.' + randomUUID() + '.tmp');
+  try {
+    await writeFile(temp, JSON.stringify(value), {mode:0o600, flag:'wx'});
+    await rename(temp, path);
+  } finally {
+    await unlink(temp).catch(()=>{});
+  }
+}
+
+function signIn(req, res) {
+  if (!access.disabled) {
+    for (const [id,expiry] of sessions) if (expiry<Date.now()) sessions.delete(id);
+    if (sessions.size>=1000) sessions.delete(sessions.keys().next().value);
+    const id=randomBytes(32).toString('hex');
+    sessions.set(id,Date.now()+sessionLifetime);
+    res.setHeader('Set-Cookie',cookie(req,id,sessionLifetime/1000));
+  }
+  return json(res,200,{authenticated:true});
+}
+
+// One shared account per installation. Serialise expensive password checks
+// and setup claims so concurrent requests cannot replace a saved login.
+let verifying=false, attempts=0, resetAt=0;
+async function authenticate(req,res,setup) {
+  if (req.headers['x-receipt-upload']!=='1' || !req.headers['content-type']?.startsWith('application/json')) {
+    return json(res,403,{error:'Invalid request.'});
+  }
+  let input;
+  try { input=JSON.parse((await body(req,8192)).toString('utf8')); }
+  catch { return json(res,400,{error:'Invalid sign-in request.'}); }
+
+  if (setup!==Boolean(access.code)) {
+    return json(res,409,{error:setup?'Setup is complete. Reload to sign in.':'Set up the scanner first.'});
+  }
+  if (access.disabled) return signIn(req,res);
+  if (Date.now()>=resetAt) {attempts=0;resetAt=Date.now()+60000;}
+  if (verifying || attempts>=12) {
+    return json(res,429,{error:'Please wait a moment before trying again.'});
+  }
+  attempts++;
+  verifying=true;
+  try {
+    if (setup) {
+      if (!validCode(access,input?.code)) return json(res,401,{error:'Use the latest setup code from the scanner logs.'});
+      let saved;
+      try {saved=await createLogin(input);}
+      catch (error) {
+        if (error.code) throw error;
+        return json(res,400,{error:error.message});
+      }
+      await savePrivate(join(dataDir,'access.json'),saved);
+      access=saved;
+    } else if (!await matchesLogin(access,input)) {
+      return json(res,401,{error:'Incorrect username or password.'});
+    }
+    attempts=0;
+    return signIn(req,res);
+  } catch {
+    return json(res,500,{error:'Could not process the login. Check memory and permissions on the data volume.'});
+  } finally {
+    verifying=false;
+  }
+}
+
+function redirect(res, location) {
+  res.writeHead(303,{Location:location});
+  res.end();
+}
+
 let checking=false;
 async function duplicates(req,res) {
   if (req.headers['x-receipt-upload']!=='1' || req.headers['content-type']!=='application/octet-stream') {
@@ -102,23 +172,28 @@ const server = http.createServer(async (req,res) => {
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Cache-Control','no-store');
   res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
-  const path = new URL(req.url, 'http://localhost').pathname;
-  if(req.method==='GET' && path==='/auth/status')return json(res,200,{required:!authDisabled,authenticated:authorised(req)});
-  if(req.method==='POST' && path==='/auth/login') {
-    if(req.headers['x-receipt-upload']!=='1' || !req.headers['content-type']?.startsWith('application/json'))return json(res,403,{error:'Invalid request.'});
-    if(authDisabled)return json(res,200,{authenticated:true});
-    let input;try{input=JSON.parse((await body(req,8192)).toString('utf8'));}catch{return json(res,400,{error:'Invalid sign-in request.'});}
-    if(typeof input.username!=='string'||typeof input.password!=='string'||(username && !sameSecret(input.username,username))||!sameSecret(input.password,password))return json(res,401,{error:'Incorrect username or password.'});
-    for(const [id,expiry] of sessions)if(expiry<Date.now())sessions.delete(id);
-    if(sessions.size>=1000)sessions.delete(sessions.keys().next().value);
-    const id=randomBytes(32).toString('hex');sessions.set(id,Date.now()+sessionLifetime);res.setHeader('Set-Cookie',cookie(req,id,sessionLifetime/1000));return json(res,200,{authenticated:true});
+  let path;
+  try {path=new URL(req.url,'http://localhost').pathname;}
+  catch {return json(res,400,{error:'Invalid URL.'});}
+  if (req.method==='GET' && path==='/auth/status') {
+    const status={required:!access.disabled,authenticated:authorised(req)};
+    if (access.code) status.setup=true;
+    return json(res,200,status);
+  }
+  if (req.method==='POST' && (path==='/auth/login' || path==='/auth/setup')) {
+    return authenticate(req,res,path==='/auth/setup');
+  }
+  if (req.method==='GET' && ['/', '/login', '/setup'].includes(path)) {
+    if (access.code && path!=='/setup') return redirect(res,'/setup');
+    if (!access.code && !authorised(req) && path!=='/login') return redirect(res,'/login');
+    if (authorised(req) && !connection && path!=='/setup') return redirect(res,'/setup');
+    if (authorised(req) && connection && path!=='/') return redirect(res,'/');
   }
   if(req.method==='POST' && path==='/auth/logout'){
     if(req.headers['x-receipt-upload']!=='1')return json(res,403,{error:'Invalid request.'});
     sessions.delete(sessionId(req));res.setHeader('Set-Cookie',cookie(req,'',0));return json(res,200,{authenticated:false});
   }
   if (!authorised(req) && !(req.method==='GET' && publicFiles.has(path))) {
-    if(req.method==='GET' && path==='/'){res.writeHead(303,{Location:'/login'});return res.end();}
     return json(res,401,{error:'Sign in required.'});
   }
   if (req.method==='POST' && path==='/duplicates') return duplicates(req,res);
@@ -151,18 +226,22 @@ const server = http.createServer(async (req,res) => {
     catch {return json(res,400,{error:'Enter a valid Paperless URL and API token.'});}
     try {
       const check=await fetch(new URL('api/documents/?page_size=1',candidate.url),{headers:{Authorization:`Token ${candidate.token}`},redirect:'manual',signal:AbortSignal.timeout(12000)});
-      if (!check.ok) return json(res,400,{error:`Paperless could not verify the connection (HTTP ${check.status}). Check the URL and token.`});
-      await check.body?.cancel();
+      if (!check.ok) {
+        await check.body?.cancel();
+        const message=check.status===401 || check.status===403
+          ? 'Paperless denied access. Check the API token and permission to view documents.'
+          : 'Paperless returned HTTP ' + check.status + '. Use the server address without /api or /dashboard.';
+        return json(res,400,{error:message});
+      }
+      if (!Array.isArray((await check.json().catch(()=>null))?.results)) {
+        return json(res,400,{error:'This address did not return Paperless documents. Check the base URL and any proxy sign-in page.'});
+      }
     } catch {return json(res,400,{error:'Could not reach Paperless. Check the URL and network connection.'});}
-    let temp;
     try {
-      await mkdir(dataDir,{recursive:true,mode:0o700});
-      temp=join(dataDir,`.paperless-${randomUUID()}.tmp`);
-      await writeFile(temp,JSON.stringify(candidate),{mode:0o600,flag:'wx'});
-      await rename(temp,configPath);
+      await savePrivate(configPath,candidate);
       connection=candidate;
       return json(res,200,{connected:true,url:candidate.url});
-    } catch {if(temp) await unlink(temp).catch(()=>{}); return json(res,500,{error:'Could not save the connection. Check the app data directory permissions.'});}
+    } catch {return json(res,500,{error:'Could not save the connection. Check the app data directory permissions.'});}
   }
   if (req.method !== 'POST' || path !== '/upload') {res.writeHead(404); return res.end('Not found');}
   if (req.headers['x-receipt-upload'] !== '1' || !req.headers['content-type']?.startsWith('multipart/form-data;')) {res.writeHead(403); return res.end('Invalid request');}
@@ -176,4 +255,4 @@ const server = http.createServer(async (req,res) => {
     const result=await response.text(); res.writeHead(202,{'Content-Type':'application/json'}); res.end(JSON.stringify({task:result.replace(/^"|"$/g,'')}));
   } catch {if (!res.headersSent) {res.writeHead(502); res.end('Could not reach Paperless. Check the server connection.');}}
 });
-server.listen(Number(process.env.PORT || 3000),process.env.HOST || '127.0.0.1',()=>console.log(`Receipt to Paperless listening on ${process.env.HOST || '127.0.0.1'}:${process.env.PORT || 3000}`));
+server.listen(Number(process.env.PORT || 3000),process.env.HOST || '127.0.0.1',()=>console.log(`Receipt to Paperless listening on ${process.env.HOST || '127.0.0.1'}:${server.address().port}`));
