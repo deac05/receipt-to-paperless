@@ -3,7 +3,12 @@ name: Test and publish scanner
 on:
   push:
     branches: [main]
-    paths: [package.json, .github/workflows/release.yml]
+    paths:
+      - package.json
+      - .github/workflows/release.yml
+      - 'scripts/*.sh'
+      - 'compose*.yaml'
+      - portainer.yaml
   release:
     types: [published]
   workflow_dispatch:

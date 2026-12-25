@@ -4,14 +4,17 @@ set -euo pipefail
 [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || exit 1
 api=http://127.0.0.1:19000/api
 container=portainer-stack-test
+# Preconfigure only this disposable instance using Portainer's password file.
+admin_file="$RUNNER_TEMP/portainer-admin"
+(umask 077 && openssl rand -hex 20 > "$admin_file")
+trap 'docker rm -fv "$container" >/dev/null 2>&1 || true; rm -f "$admin_file"' EXIT
 docker run --detach --name "$container" --publish 127.0.0.1:19000:9000 \
+  --volume "$admin_file:/run/admin:ro" \
   --volume /var/run/docker.sock:/var/run/docker.sock \
   portainer/portainer-ce:2.45.6@sha256:5f54937b7cd8db38d917f529153ad77bdd79752fc6beef9b34b45c6ef305ab9f \
-  --http-enabled
-trap 'docker rm -fv "$container" >/dev/null' EXIT
+  --http-enabled --admin-password-file /run/admin
 curl --retry 15 --retry-all-errors --retry-delay 1 -fsS "$api/status" >/dev/null
-credentials=$(jq -cn --arg pass "$(openssl rand -hex 20)" '{Username:"admin",Password:$pass}')
-curl -fsS -H 'Content-Type: application/json' -d "$credentials" "$api/users/admin/init" >/dev/null
+credentials=$(jq -cn --arg pass "$(cat "$admin_file")" '{Username:"admin",Password:$pass}')
 jwt=$(curl -fsS -H 'Content-Type: application/json' -d "$credentials" "$api/auth" | jq -er .jwt)
 admin() {
   curl --fail-with-body -sS -H "Authorization: Bearer $jwt" "$@"
