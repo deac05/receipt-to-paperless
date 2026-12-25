@@ -35,12 +35,21 @@ deploy() {
   jq -e '.Id > 0' stack-result.json
 }
 deploy receipt-test portainer.yaml '[]'
-curl --retry 8 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:3000/auth/status | jq -e '.setup and (.authenticated|not)'
+curl --retry 45 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:3000/auth/status | jq -e '.setup and (.authenticated|not)'
 deploy receipt-tls compose.https.yaml '[{"name":"SCANNER_HOST","value":"127.0.0.1"}]'
-proxy=$(docker ps -q --filter label=com.docker.compose.project=receipt-tls --filter label=com.docker.compose.service=https)
-for attempt in {1..15}; do
-  docker cp "$proxy:/data/caddy/pki/authorities/local/root.crt" "$RUNNER_TEMP/receipt-test.crt" 2>/dev/null && break
+# Portainer returns a stack ID before Compose has necessarily created the containers.
+for attempt in {1..60}; do
+  proxy=$(docker ps -aq --filter label=com.docker.compose.project=receipt-tls --filter label=com.docker.compose.service=https)
+  if [[ -n "$proxy" ]] && docker cp "$proxy:/data/caddy/pki/authorities/local/root.crt" "$RUNNER_TEMP/receipt-test.crt" 2>/dev/null; then
+    break
+  fi
   sleep 1
 done
+if [[ ! -s "$RUNNER_TEMP/receipt-test.crt" ]]; then
+  docker ps -a --format '{{.Names}} {{.Status}}'
+  if [[ -n "$proxy" ]]; then docker logs --tail 12 "$proxy"; fi
+  echo 'Portainer HTTPS stack did not issue its root certificate in time.'
+  exit 1
+fi
 curl --retry 8 --retry-all-errors --retry-delay 1 -fsS --cacert "$RUNNER_TEMP/receipt-test.crt" https://127.0.0.1:8443/auth/status | jq -e '.setup and .required'
 echo 'Portainer deployed both standalone stacks. HTTP and verified HTTPS checks passed.'
